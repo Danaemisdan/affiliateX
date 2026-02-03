@@ -1,0 +1,213 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      String   @default("AFFILIATE") // ADMIN, AFFILIATE, ADVERTISER, EMPLOYEE
+  password  String   // In production, use hashed passwords
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  affiliate  Affiliate?
+  advertiser Advertiser?
+  employee   Employee?
+
+  @@index([email])
+}
+
+model Affiliate {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone         String?
+  website       String?
+  totalEarnings Float    @default(0)
+  totalClicks   Int      @default(0)
+  totalConversions Int   @default(0)
+  activeOffers  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  clicks      Click[]
+  conversions Conversion[]
+  applications OfferApplication[]
+
+  // Visibility Relations
+  allowedOffers Offer[] @relation("AllowedOffers")
+  blockedOffers Offer[] @relation("BlockedOffers")
+
+  // Advanced Features
+  smartLinks  SmartLink[]
+  postbackConfig AffiliatePostbackConfig?
+
+  @@index([userId])
+}
+
+model Advertiser {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company          String
+  website          String?
+  phone            String?
+  totalSpent       Float    @default(0)
+  totalConversions Int      @default(0)
+  activeOffers     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  offers Offer[]
+
+  @@index([userId])
+}
+
+model Employee {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position   String
+  department String
+  phone      String?
+  salary     Float?
+  hireDate   DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Offer {
+  id           String      @id @default(cuid())
+  name         String
+  description  String
+  logo         String?
+  category     String
+  commission   Float
+  conversionType String    // CPA, CPS, CPL
+  status       String      @default("ACTIVE") // ACTIVE, PAUSED, ARCHIVED
+  visibility   String      @default("PUBLIC") // PUBLIC, PRIVATE
+  url          String
+  sku          String      @unique
+  domain       String?
+  customLink   String?
+  advertiserId String
+  advertiser   Advertiser  @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // Relations
+  clicks      Click[]
+  conversions Conversion[]
+  applications OfferApplication[] 
+
+  // Visibility Logic
+  allowedAffiliates Affiliate[] @relation("AllowedOffers")
+  blockedAffiliates Affiliate[] @relation("BlockedOffers")
+
+  // Smart Link
+  smartLinks SmartLink[]
+
+  // Feature Flags
+  isFeatured Boolean @default(false)
+  
+  @@index([advertiserId])
+  @@index([status])
+  @@index([category])
+  @@index([isFeatured])
+}
+
+model OfferCategory {
+  id    String @id @default(cuid())
+  name  String @unique
+  slug  String @unique
+}
+
+model OfferApplication {
+  id          String   @id @default(cuid())
+  offerId     String
+  offer       Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  message     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([offerId, affiliateId])
+}
+
+model Click {
+  id          String   @id @default(cuid())
+  offerId     String
+  offer       Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  ipAddress   String?
+  userAgent   String?
+  country     String?
+  city        String?
+  region      String?
+  device      String?
+  os          String?
+  clickedAt   DateTime @default(now())
+
+  @@index([offerId])
+  @@index([affiliateId])
+  @@index([clickedAt])
+}
+
+model Conversion {
+  id          String           @id @default(cuid())
+  offerId     String
+  offer       Offer            @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  affiliateId String
+  affiliate   Affiliate        @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  amount      Float
+  commission  Float
+  status      String           @default("PENDING") // PENDING, APPROVED, REJECTED
+  clickId     String?
+  convertedAt DateTime         @default(now())
+  approvedAt  DateTime?
+
+  @@index([offerId])
+  @@index([affiliateId])
+  @@index([status])
+  @@index([convertedAt])
+  @@index([clickId])
+}
+
+model SmartLink {
+  id          String   @id @default(cuid())
+  name        String
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  offers      Offer[]
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([affiliateId])
+}
+
+model AffiliatePostbackConfig {
+  id          String   @id @default(cuid())
+  affiliateId String   @unique
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  globalUrl   String?  // URL to fire for conversions
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
